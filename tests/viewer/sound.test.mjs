@@ -9,10 +9,10 @@ const constants = grab(/^const SOUND_LEAD = .*$/m);
 const soundAt = runInNewContext(`${constants}\n${grab(/^function soundAt\([^]*?^}/m)}\nsoundAt`);
 
 test('sound packets play one after another, start again after a gap, and are dropped when too many wait', () => {
-  assert.equal(soundAt(10, 10.2), 10.2);
-  assert.equal(soundAt(10, 9), 10.12);
-  assert.equal(soundAt(10, 0), 10.12);
-  assert.equal(soundAt(10, 10.7), null);
+  assert.equal(soundAt(10, 10.2, 0.12), 10.2);
+  assert.equal(soundAt(10, 9, 0.12), 10.12);
+  assert.equal(soundAt(10, 0, 0.3), 10.3);
+  assert.equal(soundAt(10, 10.7, 0.12), null);
 });
 
 /** Splits what /audio sends whatever the chunks are cut like; the empty packets that keep it alive aren't decoded */

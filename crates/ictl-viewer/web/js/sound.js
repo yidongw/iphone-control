@@ -1,7 +1,7 @@
 /* ================================================================
  * 声音：/audio 是一段段 Opus（2 字节长度 + 20 毫秒），手机安静时不发。浏览器要等用户点过才让出声，所以默认关着
  * ================================================================ */
-const SOUND_LEAD = 0.12, SOUND_MAX = 0.6;   // 秒：先攒这么多再播；积得比这多就丢，免得声音越来越晚
+const SOUND_LEAD = 0.12, SOUND_LEAD_MAX = 0.36, SOUND_MAX = 0.6;   // 秒：先攒这么多再播，断一次多攒一点；积得比 MAX 多就丢，免得声音越来越晚
 const soundBtn = $('#sound-btn');
 let sound = null;
 function renderSound() {
@@ -18,15 +18,17 @@ function stopSound() {
   renderSound();
 }
 /* 下一段从什么时候播：断过就重新攒一点，积多了返回 null（丢掉这段） */
-function soundAt(now, next) {
-  if (next < now + 0.01) return now + SOUND_LEAD;
+function soundAt(now, next, lead) {
+  if (next < now + 0.01) return now + lead;
   return next > now + SOUND_MAX ? null : next;
 }
 async function playSound(s) {
-  let next = 0, ts = 0;
+  let next = 0, ts = 0, lead = SOUND_LEAD;
   const decoder = new AudioDecoder({
     output: a => {
-      const at = soundAt(s.ctx.currentTime, next);
+      const now = s.ctx.currentTime, at = soundAt(now, next, lead);
+      // 刚播完就接不上，是线路抖；隔了很久才来的是手机刚才安静
+      if (next && next < now && now - next < 0.4) lead = Math.min(lead + 0.08, SOUND_LEAD_MAX);
       if (at !== null && sound === s) {
         const buf = s.ctx.createBuffer(a.numberOfChannels, a.numberOfFrames, a.sampleRate);
         for (let c = 0; c < a.numberOfChannels; c++) a.copyTo(buf.getChannelData(c), { planeIndex: c, format: 'f32-planar' });
