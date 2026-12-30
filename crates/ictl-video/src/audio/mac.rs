@@ -35,11 +35,23 @@ struct Format {
 }
 
 #[repr(C)]
-struct BufferList {
-    count: u32,
+struct Buffer {
     channels: u32,
     bytes: u32,
     data: *mut c_void,
+}
+
+/// With its one buffer
+#[repr(C)]
+struct BufferList {
+    count: u32,
+    buffer: Buffer,
+}
+
+impl BufferList {
+    fn one(data: *mut u8, bytes: usize) -> Self {
+        Self { count: 1, buffer: Buffer { channels: CHANNELS as u32, bytes: bytes as u32, data: data.cast() } }
+    }
 }
 
 #[repr(C)]
@@ -108,10 +120,10 @@ fn esds(config: [u8; 4]) -> Vec<u8> {
     d
 }
 
-/// What one call converts, given out once
+/// What one call converts, handed out as the converter asks for it
 struct Feed<'a> {
-    data: Option<&'a [u8]>,
-    packets: u32,
+    data: &'a [u8],
+    packet_bytes: usize,
     description: PacketDescription,
 }
 
@@ -126,15 +138,15 @@ extern "C" fn feed(
     // meanwhile; the other pointers are the converter's, valid during the call (`descriptions` may be null)
     unsafe {
         let f = &mut *user.cast::<Feed>();
-        let Some(data) = f.data.take() else {
-            *packets = 0;
+        // never more than asked for: the encoders refuse that
+        let n = (*packets as usize).min(f.data.len() / f.packet_bytes);
+        *packets = n as u32;
+        if n == 0 {
             return NO_MORE_NOW;
-        };
-        *packets = f.packets;
-        (*list).count = 1;
-        (*list).channels = CHANNELS as u32;
-        (*list).bytes = data.len() as u32;
-        (*list).data = data.as_ptr().cast_mut().cast();
+        }
+        let (data, rest) = f.data.split_at(n * f.packet_bytes);
+        f.data = rest;
+        *list = BufferList::one(data.as_ptr().cast_mut(), data.len());
         if !descriptions.is_null() {
             f.description = PacketDescription { offset: 0, frames: 0, bytes: data.len() as u32 };
             *descriptions = &raw mut f.description;
@@ -143,7 +155,8 @@ extern "C" fn feed(
     }
 }
 
-struct Converter(*mut c_void);
+/// The converter, and the last input: that has to stay valid until the converter asks again
+struct Converter(*mut c_void, Vec<u8>);
 
 // SAFETY: an AudioConverter isn't tied to a thread; it is only used through `&mut self`
 unsafe impl Send for Converter {}
@@ -160,7 +173,7 @@ impl Converter {
         let mut c = std::ptr::null_mut();
         // SAFETY: two valid descriptions and a place for the result
         match unsafe { AudioConverterNew(from, to, &raw mut c) } {
-            0 if !c.is_null() => Ok(Self(c)),
+            0 if !c.is_null() => Ok(Self(c, Vec::new())),
             e => Err(format!("AudioConverterNew: {e}")),
         }
     }
@@ -175,10 +188,13 @@ impl Converter {
 
     /// Converts `data` (`packets` packets) into `out`, at most `want` packets: the packets and bytes that came out
     fn run(&mut self, data: &[u8], packets: usize, out: &mut [u8], want: usize) -> Result<(usize, usize), i32> {
-        let mut f = Feed { data: Some(data), packets: packets as u32, description: PacketDescription::default() };
+        if data.is_empty() {
+            return Ok((0, 0));
+        }
+        let data = data.to_vec();
+        let mut f = Feed { data: &data, packet_bytes: data.len() / packets, description: PacketDescription::default() };
         let mut got = want as u32;
-        let mut list =
-            BufferList { count: 1, channels: CHANNELS as u32, bytes: out.len() as u32, data: out.as_mut_ptr().cast() };
+        let mut list = BufferList::one(out.as_mut_ptr(), out.len());
         let mut descriptions = [PacketDescription::default(); 1];
         // SAFETY: `f`, `list`, `out` and `descriptions` outlive the call. Descriptions are only written for compressed
         // output, where `want` is 1; for samples null is passed
@@ -186,12 +202,13 @@ impl Converter {
             let d = if want == 1 { descriptions.as_mut_ptr() } else { std::ptr::null_mut() };
             AudioConverterFillComplexBuffer(self.0, feed, (&raw mut f).cast(), &raw mut got, &raw mut list, d)
         };
+        self.1 = data;
         if e != 0 && e != NO_MORE_NOW {
             // SAFETY: a live converter
             unsafe { AudioConverterReset(self.0) };
             return Err(e);
         }
-        Ok((got as usize, list.bytes as usize))
+        Ok((got as usize, list.buffer.bytes as usize))
     }
 }
 
