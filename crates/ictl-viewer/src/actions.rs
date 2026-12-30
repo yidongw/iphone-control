@@ -125,8 +125,8 @@ pub(super) async fn post(
         return (200, run_action(&ctx.socket, &Request::Resign { force: true }, udid, SHORT).await);
     }
     let Some(req) = action(name, b) else { return (400, json!({"ok": false, "message": "bad action"})) };
-    if matches!(req, Request::TapElement { .. } | Request::Keys { .. }) {
-        // The daemon resolves named elements and live keystrokes strictly on the device the page is viewing.
+    if matches!(req, Request::TapElement { .. } | Request::Keys { .. } | Request::ReadClipboard) {
+        // The daemon resolves named elements, live keystrokes and the pasteboard strictly on the device the page is viewing.
         let Some(target) = device.map(str::trim).filter(|id| !id.is_empty()) else {
             return conflict(ictl_l10n::tr!("请先选择设备", "Select a device first.").into());
         };
@@ -181,6 +181,8 @@ pub(super) fn action(name: &str, b: &Value) -> Option<Request> {
             }
             Request::Keys { keys }
         }
+        // the reply's `message` is the text itself
+        "clipboard" => Request::ReadClipboard,
         "button" => Request::PressButton { button: text("button")? },
         "touch" => Request::Touch {
             phase: match b.get("phase")?.as_str()? {

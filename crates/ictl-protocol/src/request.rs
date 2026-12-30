@@ -146,6 +146,12 @@ fn is_one(n: &u32) -> bool {
 /// [`Request::TapSequence`] 一个手势最多点几个点（同 `iphone_batch` 最多几步）
 pub const MAX_SEQUENCE_POINTS: usize = 20;
 
+/// AudioSpecificConfig of [`Request::AudioStream`]: AAC-ELD, 48 kHz, stereo, 480 samples in an access unit
+pub const SOUND_CONFIG: [u8; 4] = [0xF8, 0xE6, 0x50, 0x00];
+
+/// [`Request::ReadClipboard`]: longest text given back, in bytes
+pub const MAX_CLIPBOARD: usize = 256 * 1024;
+
 /// [`Request::Keys`]: most chords in one request, so a batch can't hold the device for long
 pub const MAX_KEYS: usize = 64;
 
@@ -198,6 +204,9 @@ pub enum Request {
     /// [`Response::Error`] when it can't), then passes on WDA's HTTP answer, headers and multipart frames as they come,
     /// until either side closes. Use [`open_mjpeg_stream`]
     MjpegStream,
+    /// The phone's sound beside its picture, for the control page: AAC-ELD ([`SOUND_CONFIG`]), one access unit after a
+    /// 2-byte big-endian length. Only while the screen's media stream runs (iOS 27 and later)
+    AudioStream,
     /// 区域单位为点；None 表示整屏
     Screenshot {
         region: Option<(f64, f64, f64, f64)>,
@@ -298,6 +307,9 @@ pub enum Request {
     Keys {
         keys: Vec<KeyChord>,
     },
+    /// The text on the phone's pasteboard, for the user to copy to their computer ([`MAX_CLIPBOARD`]). Over CoreDevice
+    /// (iOS 27 and later). Never logged, and refused to AI tasks
+    ReadClipboard,
     ListApps {
         include_system: bool,
     },
@@ -623,6 +635,8 @@ impl Request {
             | Self::PressButton { .. }
             | Self::Touch { .. }
             | Self::Keys { .. }
+            // writes a pending pasteboard back first
+            | Self::ReadClipboard
             | Self::LaunchApp { .. }
             | Self::TerminateApp { .. }
             | Self::OpenUrl { .. }
@@ -634,6 +648,7 @@ impl Request {
             Self::Status
             | Self::ScreenStream
             | Self::MjpegStream
+            | Self::AudioStream
             | Self::Screenshot { .. }
             | Self::ListElements { .. }
             | Self::ElementAt { .. }

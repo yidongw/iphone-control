@@ -137,6 +137,26 @@ pub(super) async fn picture(ctx: Arc<Ctx>, head: &Head, feed: Option<FeedGuard>)
     }
 }
 
+/// `GET /audio`: the phone's sound as Opus ([`ictl_video::audio`]). 404: never on this computer; 503: not now
+pub(super) async fn sound(ctx: Arc<Ctx>, head: &Head) -> Reply {
+    if !ictl_video::audio::SUPPORTED {
+        return reply(404, "text/plain", "sound needs a Mac");
+    }
+    let udid = head.query("udid").filter(|u| !u.is_empty()).unwrap_or_else(|| ctx.udid());
+    if udid.is_empty() {
+        return reply(503, "text/plain", "no device yet");
+    }
+    let low = head.query("low").as_deref() == Some("1");
+    let source = match protocol::open_audio_stream(&ctx.socket, Some(&udid)).await {
+        Ok(Ok(s)) => s,
+        Ok(Err(why)) => return reply(503, "text/plain; charset=utf-8", why),
+        Err(e) => return reply(503, "text/plain; charset=utf-8", e.to_string()),
+    };
+    octet_stream(head.lang, move |mut pipe| async move {
+        ictl_video::audio::serve(source, &mut pipe, low).await;
+    })
+}
+
 /// A binary stream (H.264, or the phone's own video) written by `handler`
 fn octet_stream<F, Fut>(lang: Option<ictl_l10n::Lang>, handler: F) -> Reply
 where

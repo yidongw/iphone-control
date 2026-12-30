@@ -776,6 +776,13 @@ impl Tasks {
                     "Live key presses are for the user's own keyboard; a task types text with the typing tool"
                 )));
             }
+            // may hold a password or a code the user copied
+            if matches!(req, Request::ReadClipboard) {
+                return Err(refuse(ictl_l10n::tr!(
+                    "手机的剪贴板只给用户自己读，任务里不能读",
+                    "Only the user can read the phone's pasteboard, not a task"
+                )));
+            }
             let mut waited = false;
             loop {
                 waited |= task.wait_running(gone).await?;

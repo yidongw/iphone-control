@@ -158,12 +158,14 @@
           <button type="button" class="key" data-key="lock" aria-label="锁屏" title="锁屏"><span class="ic" data-icon="lock"></span></button>
           <button type="button" class="key" data-key="volume_down" aria-label="音量减" title="音量减"><span class="ic" data-icon="voldown"></span></button>
           <button type="button" class="key" data-key="volume_up" aria-label="音量加" title="音量加"><span class="ic" data-icon="volup"></span></button>
+          <button type="button" class="key" id="sound-btn" aria-label="打开声音" title="打开声音" aria-pressed="false" hidden></button>
         </div>
         <div class="type-field">
           <label class="sr-only" for="type-text">向设备输入文字</label>
           <input class="input" id="type-text" autocomplete="off" placeholder="向设备输入文字">
           <button type="button" class="btn btn-ghost" id="type-btn">输入</button>
           <button type="button" class="btn btn-ghost btn-icon" id="type-submit" aria-label="输入并回车" title="输入并回车"><span class="ic" data-icon="enter"></span></button>
+          <button type="button" class="btn btn-ghost btn-icon" id="copy-btn" aria-label="把手机上复制的文字拿到电脑" title="把手机上复制的文字拿到电脑"><span class="ic" data-icon="copy"></span></button>
         </div>
         <button type="button" class="btn btn-primary" id="dock-handback" data-action="handback" data-focus="dock-handback" hidden><span class="ic" data-icon="play"></span><span>交还 AI</span></button>
       </div>
@@ -256,6 +258,15 @@
   </div>
 </dialog>
 
+<dialog class="dialog glass" id="copy-dialog" aria-labelledby="copy-title">
+  <h2 id="copy-title">手机上复制的文字</h2>
+  <textarea class="input" id="copy-text" rows="6" readonly aria-labelledby="copy-title"></textarea>
+  <div class="dialog-actions">
+    <button type="button" class="btn" id="copy-close">关闭</button>
+    <button type="button" class="btn btn-primary" id="copy-again">复制</button>
+  </div>
+</dialog>
+
 <dialog class="dialog glass" id="stop-dialog" aria-labelledby="stop-title" aria-describedby="stop-desc">
   <h2 id="stop-title">停止这个任务？</h2>
   <p id="stop-desc">AI 会立刻停下。已经在设备上做完的操作不会撤销。</p>
@@ -274,6 +285,7 @@
 @include js/info.js
 @include js/video-framer.js
 @include js/video.js
+@include js/sound.js
 @include js/device.js
 @include js/tasks.js
 @include js/alert.js

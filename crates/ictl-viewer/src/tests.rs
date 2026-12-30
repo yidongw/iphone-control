@@ -3955,6 +3955,42 @@ async fn keys_action_validates_chords_requires_explicit_device_and_rejects_reado
     assert_eq!(http_req["expect_udid"], "phone-http");
 }
 
+/// The phone's pasteboard: only for the device on the page, and not with a read-only login
+#[tokio::test]
+async fn clipboard_endpoint_requires_the_device_and_an_operate_login() {
+    let temp = tempfile::tempdir_in(ictl_fs::tmp_root()).unwrap();
+    let socket = temp.path().join("daemon.sock");
+    let daemon = ictl_protocol::ipc::Listener::bind(&socket).unwrap();
+    let mut ctx = test_ctx(temp.path(), &socket);
+    let view_tok = "view-clip-tok".to_owned();
+    ctx.port = 8202;
+    ctx.auth = Some(auth::Auth::fixed(
+        vec![auth::Entry { name: "tv".into(), role: auth::Role::View, token: view_tok.clone(), created: 0 }],
+        8202,
+    ));
+    let ctx = Arc::new(ctx);
+    assert_eq!(post(&ctx, "clipboard", &json!({}), None, routes::Caller::default()).await.0, 409);
+    let ((code, resp), req) = tokio::time::timeout(Duration::from_secs(3), async {
+        tokio::join!(
+            post(&ctx, "clipboard", &json!({}), Some("phone"), routes::Caller::default()),
+            reply_to_action(&daemon, Response::text("copied 文字"))
+        )
+    })
+    .await
+    .unwrap();
+    assert_eq!((code, &resp["ok"], &resp["message"]), (200, &json!(true), &json!("copied 文字")));
+    assert_eq!((&req["op"], &req["expect_udid"]), (&json!("read_clipboard"), &json!("phone")));
+    let refused = exchange(
+        &ctx,
+        format!(
+            "POST /api/clipboard HTTP/1.1\r\nHost: 127.0.0.1:8202\r\nAuthorization: Bearer {view_tok}\r\n\
+             Content-Type: application/json\r\nX-Ictl-Device: phone\r\nContent-Length: 2\r\n\r\n{{}}"
+        ),
+    )
+    .await;
+    assert!(refused.starts_with("HTTP/1.1 403"), "{refused}");
+}
+
 #[test]
 fn viewer_scope_validation_and_disappearance() {
     for key in ["within", "within_kind"] {

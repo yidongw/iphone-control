@@ -379,6 +379,7 @@ fn all_request_variant_samples() -> Vec<Request> {
         Request::Status,
         Request::ScreenStream,
         Request::MjpegStream,
+        Request::AudioStream,
         Request::Screenshot { region: Some((1.0, 2.0, 30.0, 40.0)), max_age_ms: 500, grid: true, mark_last_tap: true },
         Request::ListElements { filter: "ok".into(), limit: 50, max_age_ms: 200, keep_locked: true },
         Request::ElementAt { x: 120.5, y: 240.0 },
@@ -414,6 +415,7 @@ fn all_request_variant_samples() -> Vec<Request> {
         Request::Keys {
             keys: vec![KeyChord { key: 0x04, modifiers: vec![0xE1, 0xE3] }, KeyChord { key: 0x2A, modifiers: vec![] }],
         },
+        Request::ReadClipboard,
         Request::ListApps { include_system: false },
         Request::LaunchApp { app: "com.apple.Preferences".into() },
         Request::TerminateApp { app: "com.apple.Preferences".into() },
@@ -476,6 +478,7 @@ fn all_request_variants_keep_stable_wire_op_names() {
             Request::Status => "status",
             Request::ScreenStream => "screen_stream",
             Request::MjpegStream => "mjpeg_stream",
+            Request::AudioStream => "audio_stream",
             Request::Screenshot { .. } => "screenshot",
             Request::ListElements { .. } => "list_elements",
             Request::ElementAt { .. } => "element_at",
@@ -490,6 +493,7 @@ fn all_request_variants_keep_stable_wire_op_names() {
             Request::PressButton { .. } => "press_button",
             Request::Touch { .. } => "touch",
             Request::Keys { .. } => "keys",
+            Request::ReadClipboard => "read_clipboard",
             Request::ListApps { .. } => "list_apps",
             Request::LaunchApp { .. } => "launch_app",
             Request::TerminateApp { .. } => "terminate_app",
@@ -543,7 +547,7 @@ fn all_request_variants_keep_stable_wire_op_names() {
         let roundtrip: Request = serde_json::from_str(&wire).unwrap();
         assert_eq!(&roundtrip, req, "round-trip mismatch for op={want_op}");
     }
-    assert_eq!(ops.len(), 55, "update golden test list whenever Request variants change");
+    assert_eq!(ops.len(), 57, "update golden test list whenever Request variants change");
 }
 
 #[test]
@@ -1202,7 +1206,7 @@ fn all_request_variants_round_trip_through_envelope_with_all_meta_fields() {
     };
 
     let cases = all_request_variant_samples();
-    assert_eq!(cases.len(), 55);
+    assert_eq!(cases.len(), 57);
 
     for req in cases {
         let env = RequestEnvelope::new(req.clone(), full_meta.clone());

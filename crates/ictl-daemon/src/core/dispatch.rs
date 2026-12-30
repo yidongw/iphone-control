@@ -1131,6 +1131,7 @@ impl Daemon {
                 Err("screen_stream is a streaming request: open it with open_screen_stream".into())
             }
             Request::MjpegStream => Err("mjpeg_stream is a streaming request: open it with open_mjpeg_stream".into()),
+            Request::AudioStream => Err("audio_stream is a streaming request: open it with open_audio_stream".into()),
             Request::Screenshot { region, max_age_ms, grid, mark_last_tap } => {
                 let r = self
                     .screenshot_with(g, region, Duration::from_millis(max_age_ms), grid, mark_last_tap)
@@ -1232,6 +1233,7 @@ impl Daemon {
                     .unwrap_or_else(|e| e);
             }
             Request::Keys { keys } => self.keys(g, keys).await.map(|()| String::new()),
+            Request::ReadClipboard => self.read_clipboard(g).await,
             Request::ListApps { include_system } => self.list_apps(g, include_system).await.map(|a| {
                 let visible: Vec<&ictl_device::AppInfo> = ictl_device::apps::visible_apps(a.as_ref()).collect();
                 let apps = visible
@@ -1380,6 +1382,7 @@ pub(super) fn lane(req: &Request) -> Lane {
         Request::Status
         | Request::ScreenStream
         | Request::MjpegStream
+        | Request::AudioStream
         | Request::Screenshot { .. }
         | Request::ListElements { .. }
         | Request::ElementAt { .. }
@@ -1394,6 +1397,7 @@ pub(super) fn lane(req: &Request) -> Lane {
         | Request::PressButton { .. }
         | Request::Touch { .. }
         | Request::Keys { .. }
+        | Request::ReadClipboard
         | Request::ListApps { .. }
         | Request::LaunchApp { .. }
         | Request::TerminateApp { .. }
@@ -1422,7 +1426,7 @@ pub(crate) fn checks_endpoint(req: &Request) -> bool {
     matches!(lane(req), Lane::Device)
         && !matches!(
             req,
-            Request::UnlockReset | Request::UnlockResetDevice { .. } | Request::ScreenStream | Request::MjpegStream
+            Request::UnlockReset | Request::UnlockResetDevice { .. } | Request::ScreenStream | Request::MjpegStream | Request::AudioStream
         )
 }
 

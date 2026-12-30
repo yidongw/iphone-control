@@ -1,0 +1,64 @@
+# phonepier 分支：测试，并编出 Apple 芯片 Mac 用的程序。上游的 ci.yml、release.yml 不动，方便以后同步
+name: phonepier
+
+on:
+  push:
+    branches: [phonepier]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phonepier
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: node --test tests/viewer/*.test.mjs
+      - run: python3 tests/check_cargo_lock.py
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      # 不对的话把改好的差异留在日志里
+      - run: |
+          P=$(for p in ictl-mcp ictl-protocol ictl-tasks ictl-video ictl-viewer ictl-device ictl-daemon; do echo -p $p; done)
+          cargo fmt $P && git diff --exit-code
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+        if: ${{ !cancelled() }}
+      - run: cargo test --workspace --all-features --locked
+        if: ${{ !cancelled() }}
+      - run: node tests/viewer/smoke.mjs --binary target/debug/iphone-control
+        timeout-minutes: 10
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          components: clippy
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      # 声音转换只有 Mac 上有
+      - run: cargo clippy -p ictl-video --all-targets --locked -- -D warnings
+      - run: cargo test -p ictl-video --locked audio
+      - run: cargo build --release --locked -p iphone-control --target aarch64-apple-darwin
+      - run: |
+          cd target/aarch64-apple-darwin/release
+          codesign --verify --verbose iphone-control
+          ./iphone-control --version
+          shasum -a 256 iphone-control | tee iphone-control.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone-control-macos-arm64
+          path: |
+            target/aarch64-apple-darwin/release/iphone-control
+            target/aarch64-apple-darwin/release/iphone-control.sha256

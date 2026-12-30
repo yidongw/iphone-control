@@ -611,6 +611,8 @@ function renderManual() {
   const deviceUnavailable = lock || (S.mode === 'live' && !S.udid);
   $$('[data-key]').forEach(b => { b.disabled = deviceUnavailable; });
   typeEl.disabled = deviceUnavailable; $('#type-btn').disabled = deviceUnavailable; $('#type-submit').disabled = deviceUnavailable;
+  $('#copy-btn').hidden = S.mode === 'demo' || !S.hidCapable; $('#copy-btn').disabled = deviceUnavailable;
+  renderSound();
   $('#url').disabled = deviceUnavailable; $('#url-btn').disabled = deviceUnavailable;
   deviceEl.disabled = lock || S.switching || !S.devices.length || !!S.devicesFixed || !!S.noSwitch;
   pickerSync.device();

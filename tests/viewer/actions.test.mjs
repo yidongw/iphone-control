@@ -26,7 +26,7 @@ test('a same-phone handoff clears the old finger without releasing or replaying 
     S, T, W: { on: true }, V: {}, down: { gesture: 3 }, appNames: {}, feedId: 'feed', hoverDot: null,
     document: { documentElement: { toggleAttribute: noop } }, frame: { toggleAttribute: noop, dataset: {} },
     marks: { replaceChildren: noop }, highlight: noop, hideHoverDot: noop, clearInterval, clearTimeout,
-    cancelAnimationFrame: noop, loadDeviceState: noop, connect() { switches.push(S.handoff || S.link); },
+    renderManual: noop, cancelAnimationFrame: noop, loadDeviceState: noop, connect() { switches.push(S.handoff || S.link); },
     fingerUp() { assert.fail('old contact must never go through the new route'); },
   };
   const { applyInfo, dims } = handlers(['applyInfo', 'cancelGestures', 'dims'], context);
@@ -193,7 +193,7 @@ test('the Apps tab refreshes on the new ready endpoint and ignores the old respo
     S, T: {}, V: {}, appNames: {}, feedId: 1, hoverDot: null,
     frame: { toggleAttribute: noop, dataset: {} }, document: { documentElement: { toggleAttribute: noop } },
     marks: { replaceChildren: noop }, highlight: noop, cancelGestures: noop, clearTimeout,
-    connect: noop, loadDeviceState: noop, renderApps: noop, $: () => ({ checked: false }),
+    renderManual: noop, connect: noop, loadDeviceState: noop, renderApps: noop, $: () => ({ checked: false }),
     api: () => new Promise(resolve => pending.push(resolve)),
   };
   const { loadApps, applyInfo } = handlers(['loadApps', 'applyInfo'], ctx);

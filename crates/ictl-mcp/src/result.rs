@@ -33,6 +33,7 @@ pub fn wants_alert_check(req: &Request) -> bool {
         Request::PressButton { .. }
         | Request::Touch { .. }
         | Request::Keys { .. }
+        | Request::ReadClipboard
         | Request::TerminateApp { .. }
         | Request::SelectDevice { .. }
         | Request::InstallApp { .. }
@@ -41,6 +42,7 @@ pub fn wants_alert_check(req: &Request) -> bool {
         | Request::Status
         | Request::ScreenStream
         | Request::MjpegStream
+        | Request::AudioStream
         | Request::Screenshot { .. }
         | Request::ScrollCollect(_)
         | Request::ListElements { .. }

@@ -25,6 +25,7 @@
 //! The queue to the page full (a page that doesn't report): frames are dropped until a keyframe, and a new encoder
 //! session starts for one.
 
+pub mod audio;
 pub mod device;
 mod ffmpeg;
 mod flv;

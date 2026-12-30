@@ -120,6 +120,20 @@ async fn a_task_cannot_send_live_keys() {
     assert!(matches!(admit(&ts, &keys, None).await.unwrap().0.kind(), AdmissionKind::Supervisor), "the user took over");
 }
 
+/// The pasteboard may hold a password the user copied
+#[tokio::test]
+async fn a_task_cannot_read_the_pasteboard() {
+    let ts = tasks();
+    let read = Request::ReadClipboard;
+    assert!(matches!(admit(&ts, &read, None).await.unwrap().0.kind(), AdmissionKind::Free));
+    let t = open(&ts);
+    assert!(admit(&ts, &read, Some(&t.token)).await.is_err());
+    assert!(admit(&ts, &read, None).await.is_err(), "nor anyone else while it runs");
+    t.control("takeover", None, false, None, None).unwrap();
+    assert!(admit(&ts, &read, Some(&t.token)).await.is_err());
+    assert!(matches!(admit(&ts, &read, None).await.unwrap().0.kind(), AdmissionKind::Supervisor), "the user took over");
+}
+
 #[tokio::test]
 async fn only_the_user_can_revoke_wifi_while_a_task_runs() {
     let ts = tasks();

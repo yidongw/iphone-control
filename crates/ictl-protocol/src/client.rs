@@ -140,6 +140,14 @@ pub async fn open_mjpeg_stream(
     open_buffered_stream(socket, &Request::MjpegStream, expect_udid, "MJPEG stream: no answer").await
 }
 
+/// Opens a [`Request::AudioStream`] for `expect_udid` (the device the page shows)
+pub async fn open_audio_stream(
+    socket: &std::path::Path,
+    expect_udid: Option<&str>,
+) -> std::io::Result<Result<tokio::io::BufReader<crate::ipc::Stream>, String>> {
+    open_buffered_stream(socket, &Request::AudioStream, expect_udid, "audio stream: no answer").await
+}
+
 /// Opens a [`Request::WdaForward`] to WDA's port on `udid`, which the daemon must be controlling: `Ok(Ok(..))` with
 /// the connection (bytes both ways from here on; buffered, as the answer line was read off it), `Ok(Err(why))` when the
 /// daemon won't, `Err` when it can't be reached

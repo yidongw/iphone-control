@@ -524,6 +524,81 @@ impl Daemon {
         run_screen_stream(reader, w, source, frames, viewer, pass, || self.watch_rotation(), write_timeout).await;
     }
 
+    /// Serves one [`crate::protocol::Request::AudioStream`] connection until either side closes it, or the media stream
+    /// does (the page connects again)
+    pub(crate) async fn audio_stream(
+        self: &Arc<Self>,
+        mut reader: tokio::io::BufReader<OwnedReadHalf>,
+        mut w: OwnedWriteHalf,
+        expect_udid: Option<String>,
+    ) {
+        let opened = match self.gate.admit(None) {
+            Ok(pass) => self.sound(expect_udid.as_deref(), &pass).await.map(|s| (s, pass)),
+            Err(e) => Err(crate::error::Error::from(e)),
+        };
+        let (mut sound, pass) = match opened {
+            Ok(s) => s,
+            Err(e) => {
+                let mut line = serde_json::to_string(&Response::error(e)).unwrap_or_default();
+                line.push('\n');
+                let _ = tokio::time::timeout(SCREEN_STREAM_WRITE_TIMEOUT, w.write_all(line.as_bytes())).await;
+                return;
+            }
+        };
+        let revoked = pass.revoked();
+        tokio::pin!(revoked);
+        let mut line = serde_json::to_string(&Response::text("streaming")).unwrap_or_default();
+        line.push('\n');
+        if !write_with_progress(&mut w, line.as_bytes(), SCREEN_STREAM_WRITE_TIMEOUT, revoked.as_mut()).await {
+            return;
+        }
+        let mut buf = [0u8; 16];
+        loop {
+            let unit = tokio::select! {
+                r = sound.recv() => match r {
+                    Ok(u) => u,
+                    Err(RecvError::Lagged(_)) => continue,
+                    Err(RecvError::Closed) => return,
+                },
+                () = &mut revoked => return,
+                r = reader.read(&mut buf) => match r {
+                    Ok(0) | Err(_) => return,
+                    Ok(_) => continue,
+                },
+            };
+            let Ok(len) = u16::try_from(unit.len()) else { continue };
+            let mut out = Vec::with_capacity(2 + unit.len());
+            out.extend_from_slice(&len.to_be_bytes());
+            out.extend_from_slice(&unit);
+            if !write_with_progress(&mut w, &out, SCREEN_STREAM_WRITE_TIMEOUT, revoked.as_mut()).await {
+                return;
+            }
+        }
+    }
+
+    /// The sound of the media stream a page is watching. Never opens one itself: that is the picture's business (its
+    /// bitrate, unlocking)
+    async fn sound(
+        &self,
+        expect_udid: Option<&str>,
+        pass: &crate::admission::Pass,
+    ) -> crate::error::Result<tokio::sync::broadcast::Receiver<Arc<[u8]>>> {
+        let mut g = self.inner.lock().await;
+        if !pass.current() {
+            return Err(crate::admission::switching().into());
+        }
+        self.gate.check_open()?;
+        let udid =
+            g.conn.device().map(|d| d.udid.clone()).ok_or(ictl_l10n::tr!("手机未连接", "Phone not connected"))?;
+        if expect_udid.is_some_and(|u| !u.eq_ignore_ascii_case(&udid)) {
+            return Err(ictl_l10n::tr!("正在控制的设备变了", "The controlled device changed").into());
+        }
+        let feed = g.session.tunnel.as_mut().and_then(Tunnel::open_hid).and_then(|h| h.screen_feed());
+        Ok(feed
+            .and_then(|f| f.subscribe_sound())
+            .ok_or(ictl_l10n::tr!("屏幕媒体流已停止", "The screen media stream stopped"))?)
+    }
+
     /// Subscribes to shared interface rotation updates and ensures the single rotation sampler is running.
     fn watch_rotation(self: &Arc<Self>) -> tokio::sync::watch::Receiver<Option<u32>> {
         let d_poll = self.clone();

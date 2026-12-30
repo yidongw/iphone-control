@@ -369,6 +369,32 @@ async function typeText(submit) {
   show(r.message, r.ok ? null : 'err');
   if (r.ok) typeEl.value = '';
 }
+/* 把手机剪贴板里的文字放进电脑的剪贴板。Safari 只认点击当时开始的写入，所以先交一个还没好的结果；浏览器不让写时弹窗给用户自己复制 */
+const copyDialog = $('#copy-dialog'), copyText = $('#copy-text');
+async function copyFromPhone() {
+  if (guarded()) { nudgeGuard(); return; }
+  const read = act('/api/clipboard', {}, true).then(r => (r.ok ? r.message || '' : null));
+  let wrote;
+  try {
+    const blob = read.then(t => { if (!t) throw new Error('empty'); return new Blob([t], { type: 'text/plain' }); });
+    blob.catch(() => {});
+    wrote = navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]).then(() => true, () => false);
+  } catch { wrote = false; }
+  const text = await read;
+  if (text === null) return;
+  if (!text) { show(tr('手机上没有复制文字。先在手机里选中文字，点「拷贝」'), 'warn'); return; }
+  if (await wrote) { show(tr('已复制到电脑')); return; }
+  copyText.value = text;
+  copyDialog.showModal();
+  copyText.select();
+}
+$('#copy-btn').addEventListener('click', copyFromPhone);
+$('#copy-close').addEventListener('click', () => copyDialog.close());
+$('#copy-again').addEventListener('click', () => {
+  copyText.select();
+  if (document.execCommand('copy')) { copyDialog.close(); show(tr('已复制到电脑')); }
+});
+copyDialog.addEventListener('close', () => { copyText.value = ''; });
 $('#type-btn').addEventListener('click', () => typeText(false));
 $('#type-submit').addEventListener('click', () => typeText(true));
 typeEl.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.isComposing && ev.keyCode !== 229) { ev.preventDefault(); typeText(false); } });

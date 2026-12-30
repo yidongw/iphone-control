@@ -148,6 +148,29 @@ impl Daemon {
         ))
     }
 
+    /// The text on the phone's pasteboard ([`crate::protocol::Request::ReadClipboard`]). Its content is never logged
+    pub(crate) async fn read_clipboard(&self, g: &mut Inner) -> crate::error::Result<String> {
+        if !self.after_wda(g).has_hid() {
+            return Err(Error::preflight(ictl_l10n::tr!(
+                "读手机的剪贴板需要 iOS 27 或更高版本",
+                "Reading the phone's pasteboard needs iOS 27 or later"
+            )));
+        }
+        // what we put there to paste isn't what the user copied
+        self.restore_pasteboard(g, false).await;
+        let Some(device) = g.conn.device().cloned() else {
+            return Err(Error::preflight(ictl_l10n::tr!("没有连接设备", "No device is connected")));
+        };
+        let text = self.ensure_tunnel(g, &device).await?.clipboard_text().await?.unwrap_or_default();
+        if text.len() > crate::protocol::MAX_CLIPBOARD {
+            return Err(Error::preflight(ictl_l10n::tr!(
+                "手机上复制的文字太长，分几次复制",
+                "The copied text is too long; copy it in parts"
+            )));
+        }
+        Ok(text)
+    }
+
     /// 把 HID 粘贴前存下的剪贴板写回去（[`Self::hid_paste`]）。`due_only`：只在粘贴过了 [`PASTE_RESTORE_AFTER`] 时写
     /// （巡检用）。写回失败不重试：剪贴板不归我们管，留着粘贴的文字比反复改它好
     pub(crate) async fn restore_pasteboard(&self, g: &mut Inner, due_only: bool) {

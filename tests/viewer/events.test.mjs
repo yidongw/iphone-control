@@ -270,6 +270,7 @@ test('renderManual preserves noSwitch and elsewhere locks, and applyInfo upgrade
     cancelGestures() {},
     highlight() {},
     syncSend() {},
+    renderSound() {},
     connect: () => { connected++; },
     loadDeviceState() {},
     feedError() {},

@@ -44,7 +44,7 @@ const CLIENT_SUPPORTED_FEATURES: u64 = 140;
 /// 活着的媒体流。两个 UDP 套接字必须一直绑定，丢掉就会解绑端口。
 ///
 /// 手机按码率不停地发 RTP 包，jktcp 给每个 UDP 端口的是无界队列：不读的话包一直堆在内存里，HID 会话开多久就
-/// 堆多久。`receive` 任务一直读：音频丢掉，视频解包成帧（[`ScreenFeed`]），随媒体流结束
+/// 堆多久。`receive` 任务一直读：音频发给订阅者（没人订阅就丢掉），视频解包成帧（[`ScreenFeed`]），随媒体流结束
 pub(crate) struct ScreenMediaStream {
     client: DisplayServiceClient<Box<dyn ReadWrite>>,
     receive: tokio::task::JoinHandle<()>,
@@ -72,6 +72,7 @@ pub struct ScreenFrame {
 #[derive(Clone)]
 pub struct ScreenFeed {
     frames: broadcast::WeakSender<ScreenFrame>,
+    sound: broadcast::WeakSender<Arc<[u8]>>,
     keyframe: mpsc::UnboundedSender<()>,
 }
 
@@ -79,6 +80,11 @@ impl ScreenFeed {
     /// `None`: the media stream has stopped
     pub fn subscribe(&self) -> Option<broadcast::Receiver<ScreenFrame>> {
         self.frames.upgrade().map(|f| f.subscribe())
+    }
+
+    /// The phone's sound: AAC-ELD access units, 10 ms each (48 kHz, stereo). `None`: the media stream has stopped
+    pub fn subscribe_sound(&self) -> Option<broadcast::Receiver<Arc<[u8]>>> {
+        self.sound.upgrade().map(|s| s.subscribe())
     }
 
     /// 请手机尽快发一个关键帧（新订阅者、跟不上丢了帧时）
@@ -92,18 +98,23 @@ const FEED_CAPACITY: usize = 90;
 /// 关键帧请求最多这么频繁（PLI/FIR 每个都会让手机编一个 15～50 KB 的关键帧）
 const KEYFRAME_EVERY: Duration = Duration::from_millis(300);
 
-/// 收两个套接字上的数据，直到它们关闭：音频丢掉；视频解包、组帧、发给订阅者，并回传 RTCP（见模块说明）
+/// About a second of sound
+const SOUND_CAPACITY: usize = 100;
+
+/// 收两个套接字上的数据，直到它们关闭：音频每个 RTP 包就是一个 AAC-ELD 访问单元，原样发给订阅者；视频解包、组帧、发给订阅者，并回传 RTCP（见模块说明）
 fn receive(
     audio: UdpSocketHandle,
     video: UdpSocketHandle,
     our_ssrc: u32,
     frames: broadcast::Sender<ScreenFrame>,
+    sound: broadcast::Sender<Arc<[u8]>>,
     mut keyframe: mpsc::UnboundedReceiver<()>,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         let mut pipe = VideoPipeline::new();
         // 手机发 RTP 的端口（RTCP 回到这里），收到第一个包才知道
         let mut device_port = 0u16;
+        let (mut sound_port, sound_ssrc) = (0u16, uuid::Uuid::new_v4().as_u128() as u32);
         let (mut media_ssrc, mut first_seq, mut last_seq) = (0u32, None::<u16>, 0u16);
         let (mut received, mut fir_seq) = (0u16, 0u8);
         let mut last_keyframe_ask = None::<Instant>;
@@ -114,7 +125,17 @@ fn receive(
         loop {
             // mpsc 的接收可以安全取消：没收完的包留在队列里，下一轮照样读到
             tokio::select! {
-                r = audio.recv() => if r.is_err() { return },
+                r = audio.recv() => {
+                    let Ok(dg) = r else { return };
+                    sound_port = dg.source_port;
+                    if sound.receiver_count() > 0
+                        && !is_rtcp(&dg.data)
+                        && let Some(p) = RtpPacket::parse(&dg.data)
+                        && !p.payload.is_empty()
+                    {
+                        let _ = sound.send(p.payload.into());
+                    }
+                }
                 r = video.recv() => {
                     let Ok(dg) = r else { return };
                     if is_rtcp(&dg.data) {
@@ -170,6 +191,10 @@ fn receive(
                     }
                 }
                 _ = report.tick() => {
+                    // without reports the phone ends a stream after some 20 s
+                    if sound_port != 0 {
+                        let _ = audio.send_to(sound_port, build_liveness(sound_ssrc, "iphone-control", &[])).await;
+                    }
                     if device_port != 0 {
                         let _ = video.send_to(device_port, build_liveness(our_ssrc, "iphone-control", &[])).await;
                     }
@@ -1405,8 +1430,9 @@ pub(crate) async fn start(
 
     let (frames, _) = broadcast::channel(FEED_CAPACITY);
     let (keyframe, keyframe_rx) = mpsc::unbounded_channel();
-    let feed = ScreenFeed { frames: frames.downgrade(), keyframe };
-    Ok(ScreenMediaStream { client, receive: receive(audio_udp, video_udp, ssrc, frames, keyframe_rx), feed })
+    let (sound, _) = broadcast::channel(SOUND_CAPACITY);
+    let feed = ScreenFeed { frames: frames.downgrade(), sound: sound.downgrade(), keyframe };
+    Ok(ScreenMediaStream { client, receive: receive(audio_udp, video_udp, ssrc, frames, sound, keyframe_rx), feed })
 }
 
 /// What the screen video may use (bit/s), matching idevice's default offer: about 3 Mbit/s while swiping on an
@@ -1509,11 +1535,16 @@ mod tests {
     async fn subscribers_hear_when_the_stream_stops() {
         let (frames, _) = broadcast::channel::<ScreenFrame>(4);
         let (keyframe, _rx) = mpsc::unbounded_channel();
-        let feed = ScreenFeed { frames: frames.downgrade(), keyframe };
+        let (sound, _) = broadcast::channel(4);
+        let feed = ScreenFeed { frames: frames.downgrade(), sound: sound.downgrade(), keyframe };
+        let mut heard = feed.subscribe_sound().expect("running");
         let mut sub = feed.subscribe().expect("running");
         drop(frames);
         assert!(matches!(sub.recv().await, Err(broadcast::error::RecvError::Closed)));
         assert!(feed.subscribe().is_none());
+        drop(sound);
+        assert!(matches!(heard.recv().await, Err(broadcast::error::RecvError::Closed)));
+        assert!(feed.subscribe_sound().is_none());
     }
 
     /// Builds an RFC 7798 Aggregation Packet (NAL type 48) from raw HEVC NAL units.

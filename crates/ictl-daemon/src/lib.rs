@@ -440,6 +440,11 @@ async fn serve_conn_with_timeouts(
                     ictl_l10n::scope(lang, daemon.screen_stream(reader, w, ctx.expect_udid, ctx.low_bandwidth)).await;
                     return;
                 }
+                (Ok((protocol::Request::AudioStream, _, ctx, lang)), Ok(lease)) => {
+                    drop(lease);
+                    ictl_l10n::scope(lang, daemon.audio_stream(reader, w, ctx.expect_udid)).await;
+                    return;
+                }
                 // `wda-bridge`: one connection to WDA's port (`forward`)
                 (Ok((protocol::Request::WdaForward { udid }, _, ctx, lang)), Ok(lease)) => {
                     drop(lease);

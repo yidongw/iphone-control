@@ -453,6 +453,22 @@ impl Tunnel {
         Ok(saved.map(|items| PendingRestore { items, text: text.to_owned(), change_count: written.change_count }))
     }
 
+    /// The first text on the phone's pasteboard; None when it holds no text
+    pub async fn clipboard_text(&mut self) -> Result<Option<String>> {
+        let Tunnel { adapter, handshake, pasteboard, .. } = self;
+        if !pasteboard::supported(handshake) {
+            return Err(DeviceError::InvalidInput(ictl_l10n::text!(
+                "手机没有提供剪贴板服务",
+                "The phone offers no pasteboard service"
+            )));
+        }
+        limit(ictl_l10n::text!("读剪贴板", "read the pasteboard"), Duration::from_secs(5), async {
+            pasteboard.read(adapter, handshake).await
+        })
+        .await
+        .map(|c| c.text)
+    }
+
     /// 把 [`Self::paste_text`] 存下的原剪贴板写回去。剪贴板已经不是粘贴的那段文字（期间有人复制了别的）就不动它
     pub async fn restore_pasteboard(&mut self, p: PendingRestore) -> ClipboardRestore {
         let Tunnel { adapter, handshake, pasteboard, .. } = self;

@@ -69,6 +69,7 @@ pub fn scope_check(req: &Request) -> Option<Check> {
         | Request::ReplaceText { .. }
         // refused before this, in `Tasks::admit`: here only in case that ever changes
         | Request::Keys { .. }
+        | Request::ReadClipboard
         | Request::Touch { phase: TouchPhase::Down | TouchPhase::Move, .. } => Some(Check::Foreground),
         Request::WebEval { .. } => Some(Check::Page),
         Request::InstallApp { path } => Some(Check::AlwaysWhenScoped {
@@ -86,6 +87,7 @@ pub fn scope_check(req: &Request) -> Option<Check> {
         | Request::Status
         | Request::ScreenStream
         | Request::MjpegStream
+        | Request::AudioStream
         | Request::Screenshot { .. }
         | Request::ListElements { .. }
         | Request::ElementAt { .. }
@@ -278,6 +280,7 @@ pub fn sensitive_check(req: &Request) -> Option<SensitiveCheck> {
         | Request::TypeText { .. }
         | Request::ReplaceText { .. }
         | Request::Keys { .. }
+        | Request::ReadClipboard
         | Request::PressButton { .. }
         | Request::LaunchApp { .. }
         | Request::TerminateApp { .. }
@@ -289,6 +292,7 @@ pub fn sensitive_check(req: &Request) -> Option<SensitiveCheck> {
         | Request::Status
         | Request::ScreenStream
         | Request::MjpegStream
+        | Request::AudioStream
         | Request::Screenshot { .. }
         | Request::ListElements { .. }
         | Request::ElementAt { .. }
