@@ -3978,8 +3978,10 @@ async fn clipboard_endpoint_requires_the_device_and_an_operate_login() {
     })
     .await
     .unwrap();
-    assert_eq!((code, &resp["ok"], &resp["message"]), (200, &json!(true), &json!("copied 文字")));
-    assert_eq!((&req["op"], &req["expect_udid"]), (&json!("read_clipboard"), &json!("phone")));
+    assert_eq!(code, 200);
+    assert_eq!(resp, json!({"ok": true, "message": "copied 文字"}));
+    assert_eq!(req["op"], "read_clipboard");
+    assert_eq!(req["expect_udid"], "phone");
     let refused = exchange(
         &ctx,
         format!(

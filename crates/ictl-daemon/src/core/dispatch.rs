@@ -1426,7 +1426,11 @@ pub(crate) fn checks_endpoint(req: &Request) -> bool {
     matches!(lane(req), Lane::Device)
         && !matches!(
             req,
-            Request::UnlockReset | Request::UnlockResetDevice { .. } | Request::ScreenStream | Request::MjpegStream | Request::AudioStream
+            Request::UnlockReset
+                | Request::UnlockResetDevice { .. }
+                | Request::ScreenStream
+                | Request::MjpegStream
+                | Request::AudioStream
         )
 }
 

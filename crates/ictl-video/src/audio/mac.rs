@@ -216,7 +216,7 @@ impl Transcoder {
         }
         while self.samples.len() >= PACKET {
             let chunk: Vec<u8> = self.samples.drain(..PACKET).collect();
-            let silent = chunk.chunks_exact(2).all(|s| i16::from_ne_bytes([s[0], s[1]]).unsigned_abs() <= QUIET);
+            let silent = chunk.as_chunks::<2>().0.iter().all(|s| i16::from_ne_bytes(*s).unsigned_abs() <= QUIET);
             self.quiet = if silent { self.quiet.saturating_add(1) } else { 0 };
             if self.quiet > QUIET_PACKETS {
                 continue;
@@ -280,7 +280,9 @@ mod tests {
         for p in &packets {
             let mut out = [0u8; OPUS_FRAMES * 2 * CHANNELS * 2];
             let (frames, _) = dec.run(p, 1, &mut out, OPUS_FRAMES * 2).unwrap();
-            heard.extend(out[..frames * CHANNELS * 2].chunks_exact(2).map(|s| f64::from(i16::from_ne_bytes([s[0], s[1]]))));
+            heard.extend(
+                out[..frames * CHANNELS * 2].as_chunks::<2>().0.iter().map(|s| f64::from(i16::from_ne_bytes(*s))),
+            );
         }
         let middle = &heard[heard.len() / 4..heard.len() * 3 / 4];
         let rms = (middle.iter().map(|v| v * v).sum::<f64>() / middle.len() as f64).sqrt();
