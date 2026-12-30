@@ -3970,9 +3970,10 @@ async fn clipboard_endpoint_requires_the_device_and_an_operate_login() {
     ));
     let ctx = Arc::new(ctx);
     assert_eq!(post(&ctx, "clipboard", &json!({}), None, routes::Caller::default()).await.0, 409);
+    let body = json!({});
     let ((code, resp), req) = tokio::time::timeout(Duration::from_secs(3), async {
         tokio::join!(
-            post(&ctx, "clipboard", &json!({}), Some("phone"), routes::Caller::default()),
+            post(&ctx, "clipboard", &body, Some("phone"), routes::Caller::default()),
             reply_to_action(&daemon, Response::text("copied 文字"))
         )
     })

@@ -97,6 +97,17 @@ fn compressed(id: u32, frames: usize) -> Format {
     }
 }
 
+/// The decoder's cookie: the AudioSpecificConfig inside an MPEG-4 ES descriptor (it refuses the bare config)
+fn esds(config: [u8; 4]) -> Vec<u8> {
+    let mut d = vec![0x03, 27, 0, 0, 0];
+    // MPEG-4 audio, an audio stream; buffer size and bit rates unknown
+    d.extend([0x04, 19, 0x40, 0x15, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    d.extend([0x05, 4]);
+    d.extend(config);
+    d.extend([0x06, 1, 0x02]);
+    d
+}
+
 /// What one call converts, given out once
 struct Feed<'a> {
     data: Option<&'a [u8]>,
@@ -197,7 +208,7 @@ pub(super) struct Transcoder {
 impl Transcoder {
     pub(super) fn new(bit_rate: u32) -> Result<Self, String> {
         let eld = Converter::new(&compressed(AAC_ELD, ELD_FRAMES), &pcm())?;
-        eld.set(DECOMPRESSION_COOKIE, &ictl_protocol::SOUND_CONFIG)?;
+        eld.set(DECOMPRESSION_COOKIE, &esds(ictl_protocol::SOUND_CONFIG))?;
         let opus = Converter::new(&pcm(), &compressed(OPUS, OPUS_FRAMES))?;
         // its own default otherwise
         if let Err(e) = opus.set(BIT_RATE, &bit_rate.to_ne_bytes()) {
